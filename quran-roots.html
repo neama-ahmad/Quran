@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>البحث بالجذر - القرآن الكريم</title>
+<style>
+:root{--bg:#f7f3ea;--card:#fff;--text:#1f2a24;--muted:#6b756e;--green:#1f6f50;--gold:#c9a24a;--hl:#fff1b8;--line:#e6dfcc}
+@media (prefers-color-scheme:dark){:root{--bg:#121a16;--card:#1b2620;--text:#ecefe9;--muted:#9aa8a0;--green:#4fb98a;--gold:#d8b45c;--hl:#5a4a14;--line:#2b3a32}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:"Amiri","Traditional Arabic","Segoe UI",Tahoma,sans-serif;line-height:1.9}
+header{text-align:center;padding:32px 16px 14px}
+header h1{margin:0;font-size:2rem;color:var(--green)}
+header p{margin:6px 0 0;color:var(--muted)}
+main{max-width:880px;margin:0 auto;padding:0 16px 60px}
+.search{display:flex;gap:8px;position:sticky;top:0;background:var(--bg);padding:10px 0;z-index:2}
+.search input{flex:1;font:inherit;font-size:1.2rem;padding:12px 16px;border:2px solid var(--line);border-radius:12px;background:var(--card);color:var(--text)}
+.search input:focus,select:focus{outline:none;border-color:var(--green)}
+button{font:inherit;cursor:pointer;border:0;border-radius:12px;padding:0 22px;background:var(--green);color:#fff}
+.opts{display:flex;gap:16px;flex-wrap:wrap;align-items:center;color:var(--muted);font-size:.95rem;margin:4px 0 10px}
+select{font:inherit;padding:6px 10px;border:2px solid var(--line);border-radius:10px;background:var(--card);color:var(--text);max-width:100%}
+.label{color:var(--muted);font-size:.9rem;margin-top:8px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
+.chip{background:var(--card);border:1px solid var(--line);color:var(--text);padding:2px 14px;border-radius:999px;font-size:1.05rem}
+.chip.on{background:var(--gold);color:#222;border-color:var(--gold)}
+.chip small{color:var(--muted);margin-inline-start:6px}.chip.on small{color:#333}
+.status{color:var(--muted);margin:10px 0}
+.verse{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 18px;margin:12px 0}
+.verse .txt{font-size:1.45rem;line-height:2.2}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:4px}
+.ref{color:var(--green);font-size:.95rem;font-weight:bold}
+.copy{background:transparent;color:var(--green);border:1px solid var(--green);padding:2px 14px;font-size:.9rem}
+.copy.done{background:var(--green);color:#fff}
+mark{background:var(--hl);color:inherit;border-radius:6px;padding:0 3px}
+.more{display:block;margin:20px auto;padding:10px 28px}
+</style>
+</head>
+<body>
+<header>
+  <h1>🕌 البحث بالجذر في القرآن الكريم</h1>
+  <p>اكتب أي كلمة (أو الجذر مباشرة) لتظهر كل الكلمات المشتقة من الجذر نفسه</p>
+</header>
+<main>
+  <div class="search">
+    <input id="q" type="search" placeholder="مثال: رحمة، يعلمون، الصابرين، أو الجذر: صبر" autocomplete="off" autofocus>
+    <button id="go">بحث</button>
+  </div>
+  <div class="opts">
+    <label><input type="radio" name="mode" value="root" checked> بالجذر الدقيق</label>
+    <label><input type="radio" name="mode" value="text"> بحث نصي متشابه</label>
+    <label>السورة: <select id="surah"><option value="0">كل السور</option></select></label>
+  </div>
+  <div id="status" class="status">جاري تحميل نص القرآن الكريم والتحليل الصرفي…</div>
+  <div id="rootsBox" hidden><div class="label">الجذور المحتملة للكلمة:</div><div id="roots" class="chips"></div></div>
+  <div id="formsBox" hidden><div class="label">الصيغ الواردة (اضغط للتصفية):</div><div id="chips" class="chips"></div></div>
+  <div id="results"></div>
+  <button id="more" class="more" hidden>عرض المزيد</button>
+</main>
+
+<script>
+const API = "https://api.alquran.cloud/v1/quran/";
+const MORPH = "https://raw.githubusercontent.com/mustafa0x/quran-morphology/master/quran-morphology.txt";
+const PAGE = 30;
+const $ = id => document.getElementById(id);
+let verses = [], byKey = new Map(), wordRoots = new Map(), rootCount = new Map(), morphOK = false;
+let matches = [], shown = 0, activeForm = null, activeRoot = null;
+
+function norm(t){
+  return t.replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g,"")
+    .replace(/[أإآٱ]/g,"ا").replace(/ى/g,"ي").replace(/ة/g,"ه").replace(/ؤ/g,"و").replace(/ئ/g,"ي")
+    .replace(/\s+/g," ").trim();
+}
+function stem(w){
+  let x = w.replace(/^(وال|فال|بال|كال|لل|ال)/,"");
+  if(x.length>3) x = x.replace(/^[وفبلك](?=.{3,})/,"");
+  return x;
+}
+const BISM = "بسم الله الرحمن الرحيم";
+function splitWords(text, n, sn){
+  let w = text.split(" ").filter(Boolean);
+  if(n===1 && sn!==1 && sn!==9 && norm(w.slice(0,4).join(" "))===BISM) w = w.slice(4);
+  return w;
+}
+
+async function load(){
+  try{
+    const [c,d] = await Promise.all([
+      fetch(API+"quran-simple-clean").then(r=>r.json()),
+      fetch(API+"quran-uthmani").then(r=>r.json())
+    ]);
+    c.data.surahs.forEach((s,i)=>{
+      const name = s.name.replace("سُورَةُ","").replace("سورة","").trim();
+      s.ayahs.forEach((a,j)=>{
+        const words = splitWords(norm(a.text), a.numberInSurah, s.number);
+        let disp = splitWords(d.data.surahs[i].ayahs[j].text||"", a.numberInSurah, s.number);
+        if(disp.length!==words.length) disp = words;
+        const v = {s:name, sn:s.number, n:a.numberInSurah, norms:words, stems:words.map(stem), disp, roots:new Array(words.length).fill("")};
+        verses.push(v); byKey.set(s.number+":"+a.numberInSurah, v);
+      });
+    });
+    const sel = $("surah");
+    c.data.surahs.forEach(s=>{
+      const o = document.createElement("option"); o.value = s.number;
+      o.textContent = s.number+". "+s.name.replace("سُورَةُ","").replace("سورة","").trim(); sel.appendChild(o);
+    });
+    $("status").textContent = "تم تحميل النص. جاري تحميل التحليل الصرفي (حوالي 6 ميغابايت)…";
+    await loadMorph();
+  }catch(e){
+    $("status").textContent = "تعذر تحميل البيانات، تأكد من اتصالك بالإنترنت ثم أعد تحميل الصفحة.";
+    return;
+  }
+  if($("q").value) search();
+}
+
+async function loadMorph(){
+  try{
+    const txt = await fetch(MORPH).then(r=>{ if(!r.ok) throw 0; return r.text(); });
+    const rootDisp = new Map();
+    for(const line of txt.split("\n")){
+      if(!line) continue;
+      const p = line.split("\t");
+      if(p.length<4) continue;
+      const m = p[3].match(/(?:^|\|)ROOT:([^|]+)/);
+      if(!m) continue;
+      const [s,a,w] = p[0].split(":");
+      const v = byKey.get(s+":"+a); if(!v) continue;
+      const i = +w-1; if(i<0 || i>=v.roots.length) continue;
+      const r = norm(m[1]);
+      v.roots[i] = r; rootDisp.set(r, m[1]);
+    }
+    for(const v of verses) v.norms.forEach((w,i)=>{
+      const r = v.roots[i]; if(!r) return;
+      for(const k of new Set([w, v.stems[i]])){
+        if(!wordRoots.has(k)) wordRoots.set(k,new Map());
+        const mm = wordRoots.get(k); mm.set(r,(mm.get(r)||0)+1);
+      }
+      rootCount.set(r,(rootCount.get(r)||0)+1);
+    });
+    window.rootDisp = rootDisp;
+    morphOK = rootCount.size>0;
+    $("status").textContent = morphOK ? "جاهز ✅ اكتب كلمة للبحث." : "لم يتم قراءة التحليل الصرفي، سيعمل البحث النصي فقط.";
+    if(!morphOK) document.querySelector('input[value=text]').checked = true;
+  }catch(e){
+    document.querySelector('input[value=text]').checked = true;
+    $("status").textContent = "تعذر تحميل التحليل الصرفي، سيعمل البحث النصي فقط.";
+  }
+}
+
+// ----- البحث -----
+function findRoots(q){
+  if(rootCount.has(q) && q.length<=4 && !wordRoots.has(q)) return [[q,rootCount.get(q)]];
+  let m = wordRoots.get(q) || wordRoots.get(stem(q));
+  const out = new Map(m||[]);
+  if(rootCount.has(q)) out.set(q, rootCount.get(q));   // المدخل نفسه جذر
+  return [...out.entries()].sort((a,b)=>b[1]-a[1]);
+}
+
+function search(){
+  const q = norm($("q").value);
+  activeForm = null; activeRoot = null;
+  $("chips").innerHTML=""; $("roots").innerHTML=""; $("results").innerHTML="";
+  $("more").hidden = true; $("rootsBox").hidden = true; $("formsBox").hidden = true;
+  if(!q){ $("status").textContent = "اكتب كلمة للبحث."; return; }
+  if(!verses.length){ $("status").textContent = "جاري التحميل…"; return; }
+  const mode = document.querySelector('input[name=mode]:checked').value;
+  if(mode==="root"){
+    if(!morphOK){ $("status").textContent = "التحليل الصرفي غير متوفر."; return; }
+    const rs = findRoots(q);
+    if(!rs.length){ $("status").textContent = "لم أجد جذراً لهذه الكلمة، جرّب كتابتها بصيغة أخرى أو استخدم البحث النصي."; return; }
+    activeRoot = rs[0][0];
+    if(rs.length>1){
+      $("rootsBox").hidden = false;
+      rs.forEach(([r,c])=>{
+        const b = document.createElement("button"); b.className="chip"+(r===activeRoot?" on":"");
+        b.innerHTML = window.rootDisp.get(r)+"<small>"+c+"</small>";
+        b.onclick = ()=>{ activeRoot=r; activeForm=null; document.querySelectorAll("#roots .chip").forEach(x=>x.classList.remove("on")); b.classList.add("on"); collect(mode); };
+        $("roots").appendChild(b);
+      });
+    }
+  }
+  collect(mode, q);
+}
+
+function collect(mode, qq){
+  const q = qq || norm($("q").value), qs = stem(q);
+  const forms = new Map(); matches = [];
+  for(const v of verses){
+    const idx = [];
+    v.norms.forEach((w,i)=>{
+      const ok = mode==="root" ? v.roots[i]===activeRoot
+        : (v.stems[i].includes(qs) || (v.stems[i].length>=3 && qs.includes(v.stems[i])) || w.includes(q));
+      if(ok){ idx.push(i); forms.set(w,(forms.get(w)||0)+1); }
+    });
+    if(idx.length) matches.push({v,idx});
+  }
+  // قائمة السور
+  const cnt = new Map(); matches.forEach(m=>cnt.set(m.v.sn,(cnt.get(m.v.sn)||0)+1));
+  [...$("surah").options].forEach(o=>{
+    if(o.value==="0"){ o.textContent = "كل السور ("+matches.length+" آية)"; return; }
+    const base = o.textContent.replace(/ \(\d+\)$/,"");
+    o.textContent = cnt.has(+o.value) ? base+" ("+cnt.get(+o.value)+")" : base;
+    o.disabled = !cnt.has(+o.value);
+  });
+  if($("surah").selectedOptions[0].disabled) $("surah").value = "0";
+  const total = [...forms.values()].reduce((a,b)=>a+b,0);
+  $("status").textContent = matches.length
+    ? (mode==="root" ? "الجذر: "+window.rootDisp.get(activeRoot)+" — " : "")+`وُجدت ${total} كلمة في ${matches.length} آية، بـ ${forms.size} صيغة`
+    : "لا توجد نتائج.";
+  $("chips").innerHTML = ""; $("formsBox").hidden = !forms.size;
+  [...forms.entries()].sort((a,b)=>b[1]-a[1]).slice(0,80).forEach(([f,c])=>{
+    const b = document.createElement("button"); b.className="chip"; b.innerHTML = f+"<small>"+c+"</small>";
+    b.onclick = ()=>{ activeForm = activeForm===f?null:f;
+      document.querySelectorAll("#chips .chip").forEach(x=>x.classList.remove("on"));
+      if(activeForm) b.classList.add("on"); render(true); };
+    $("chips").appendChild(b);
+  });
+  render(true);
+}
+
+function filtered(){
+  const sn = +$("surah").value;
+  return matches.filter(m=>(!sn || m.v.sn===sn) && (!activeForm || m.idx.some(i=>m.v.norms[i]===activeForm)));
+}
+
+function render(reset){
+  if(reset){ $("results").innerHTML=""; shown=0; }
+  const list = filtered();
+  for(const {v,idx} of list.slice(shown, shown+PAGE)){
+    const set = new Set(activeForm ? idx.filter(i=>v.norms[i]===activeForm) : idx);
+    const html = v.disp.map((w,i)=>set.has(i)?"<mark>"+w+"</mark>":w).join(" ");
+    const el = document.createElement("div"); el.className="verse";
+    el.innerHTML = `<div class="txt">${html} ﴿${v.n}﴾</div>
+      <div class="row"><span class="ref">سورة ${v.s} — الآية ${v.n}</span><button class="copy">نسخ الآية</button></div>`;
+    const btn = el.querySelector(".copy");
+    btn.onclick = ()=>copyText(`${v.disp.join(" ")} ﴿${v.n}﴾\n[سورة ${v.s} - الآية ${v.n}]`, btn);
+    $("results").appendChild(el);
+  }
+  shown = Math.min(shown+PAGE, list.length);
+  $("more").hidden = shown>=list.length;
+  if(reset && !list.length && matches.length) $("results").innerHTML = '<div class="status">لا توجد نتائج مع هذا التصفية.</div>';
+}
+
+async function copyText(text, btn){
+  try{ await navigator.clipboard.writeText(text); }
+  catch(e){
+    const t = document.createElement("textarea"); t.value=text; document.body.appendChild(t); t.select();
+    try{ document.execCommand("copy"); }catch(_){} t.remove();
+  }
+  const old = btn.textContent; btn.textContent = "تم النسخ ✓"; btn.classList.add("done");
+  setTimeout(()=>{ btn.textContent = old; btn.classList.remove("done"); }, 1500);
+}
+
+$("go").onclick = search;
+$("q").addEventListener("keydown", e=>{ if(e.key==="Enter") search(); });
+$("q").addEventListener("input", ()=>{ clearTimeout(window._t); window._t=setTimeout(search,400); });
+document.querySelectorAll("input[name=mode]").forEach(r=>r.onchange=search);
+$("surah").onchange = ()=>render(true);
+$("more").onclick = ()=>render(false);
+load();
+</script>
+</body>
+</html>
