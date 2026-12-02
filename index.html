@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>البحث في المتشابهات - القرآن الكريم</title>
+<style>
+:root{--bg:#f7f3ea;--card:#fff;--text:#1f2a24;--muted:#6b756e;--green:#1f6f50;--gold:#c9a24a;--hl:#fff1b8;--line:#e6dfcc}
+@media (prefers-color-scheme:dark){:root{--bg:#121a16;--card:#1b2620;--text:#ecefe9;--muted:#9aa8a0;--green:#4fb98a;--gold:#d8b45c;--hl:#5a4a14;--line:#2b3a32}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:"Amiri","Traditional Arabic","Segoe UI",Tahoma,sans-serif;line-height:1.9}
+header{text-align:center;padding:36px 16px 20px}
+header h1{margin:0;font-size:2rem;color:var(--green)}
+header p{margin:6px 0 0;color:var(--muted)}
+main{max-width:860px;margin:0 auto;padding:0 16px 60px}
+.search{display:flex;gap:8px;position:sticky;top:0;background:var(--bg);padding:10px 0;z-index:2}
+.search input{flex:1;font:inherit;font-size:1.2rem;padding:12px 16px;border:2px solid var(--line);border-radius:12px;background:var(--card);color:var(--text)}
+.search input:focus{outline:none;border-color:var(--green)}
+button{font:inherit;cursor:pointer;border:0;border-radius:12px;padding:0 22px;background:var(--green);color:#fff}
+.opts{display:flex;gap:16px;flex-wrap:wrap;color:var(--muted);font-size:.95rem;margin:4px 0 10px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.chip{background:var(--card);border:1px solid var(--line);color:var(--text);padding:2px 14px;border-radius:999px;font-size:1.05rem}
+.chip.on{background:var(--gold);color:#222;border-color:var(--gold)}
+.chip small{color:var(--muted);margin-inline-start:6px}
+.chip.on small{color:#333}
+.status{color:var(--muted);margin:10px 0}
+.verse{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 18px;margin:12px 0}
+.verse .txt{font-size:1.45rem;line-height:2.2}
+.verse .ref{margin-top:4px;color:var(--green);font-size:.95rem;font-weight:bold}
+mark{background:var(--hl);color:inherit;border-radius:6px;padding:0 3px}
+.more{display:block;margin:20px auto;padding:10px 28px}
+</style>
+</head>
+<body>
+<header>
+  <h1>🕌 البحث في متشابهات القرآن الكريم</h1>
+  <p>اكتب كلمة لتظهر لك كل الكلمات المتشابهة معها مع ذكر السورة والآية</p>
+</header>
+<main>
+  <div class="search">
+    <input id="q" type="search" placeholder="مثال: رحم، علم، صبر، نور..." autocomplete="off" autofocus>
+    <button id="go">بحث</button>
+  </div>
+  <div class="opts">
+    <label><input type="radio" name="mode" value="similar" checked> كلمات متشابهة</label>
+    <label><input type="radio" name="mode" value="exact"> الكلمة نفسها فقط</label>
+  </div>
+  <div id="status" class="status">جاري تحميل نص القرآن الكريم…</div>
+  <div id="chips" class="chips"></div>
+  <div id="results"></div>
+  <button id="more" class="more" hidden>عرض المزيد</button>
+</main>
+
+<script>
+const API = "https://api.alquran.cloud/v1/quran/";
+let verses = [];            // {s: اسم السورة, n: رقم الآية, sn: رقم السورة, clean, words[], disp[]}
+let matches = [], shown = 0, activeForm = null;
+const PAGE = 30;
+
+const $ = id => document.getElementById(id);
+
+// توحيد الحروف وإزالة التشكيل
+function norm(t){
+  return t.replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g,"")
+    .replace(/[أإآٱ]/g,"ا").replace(/ى/g,"ي").replace(/ة/g,"ه").replace(/ؤ/g,"و").replace(/ئ/g,"ي")
+    .replace(/\s+/g," ").trim();
+}
+// إزالة السوابق الشائعة (ال، و، ف، ب، ل، ك ...) للحصول على جذع تقريبي
+function stem(w){
+  let x = w;
+  x = x.replace(/^(وال|فال|بال|كال|لل|ال)/,"");
+  if(x.length>3) x = x.replace(/^[وفبلك](?=.{3,})/,"");
+  return x;
+}
+
+async function load(){
+  try{
+    const [c,d] = await Promise.all([
+      fetch(API+"quran-simple-clean").then(r=>r.json()),
+      fetch(API+"quran-uthmani").then(r=>r.json())
+    ]);
+    c.data.surahs.forEach((s,i)=>{
+      s.ayahs.forEach((a,j)=>{
+        const clean = norm(a.text);
+        const disp = (d.data.surahs[i].ayahs[j].text||"").split(" ");
+        const words = clean.split(" ");
+        verses.push({s:s.name.replace("سُورَةُ","").replace("سورة","").trim(), sn:s.number, n:a.numberInSurah,
+          words, norms:words.map(w=>norm(w)), stems:words.map(w=>stem(norm(w))),
+          disp: disp.length===words.length ? disp : words});
+      });
+    });
+    $("status").textContent = "تم تحميل "+verses.length+" آية. اكتب كلمة للبحث.";
+    if($("q").value) search();
+  }catch(e){
+    $("status").textContent = "تعذر تحميل البيانات، تأكد من اتصالك بالإنترنت ثم أعد تحميل الصفحة.";
+  }
+}
+
+function isMatch(word, st, q, qs, mode){
+  if(mode==="exact") return word===q || st===qs;
+  return st.includes(qs) || (st.length>=3 && qs.includes(st)) || word.includes(q);
+}
+
+function search(){
+  const raw = $("q").value;
+  const q = norm(raw);
+  activeForm = null;
+  $("chips").innerHTML = ""; $("results").innerHTML = ""; $("more").hidden = true;
+  if(!q){ $("status").textContent = "اكتب كلمة للبحث."; return; }
+  if(!verses.length){ $("status").textContent = "جاري التحميل…"; return; }
+  const qs = stem(q);
+  const mode = document.querySelector('input[name=mode]:checked').value;
+  const forms = new Map();
+  matches = [];
+  for(const v of verses){
+    const idx = [];
+    v.norms.forEach((w,i)=>{
+      if(isMatch(w, v.stems[i], q, qs, mode)){ idx.push(i); forms.set(w,(forms.get(w)||0)+1); }
+    });
+    if(idx.length) matches.push({v, idx});
+  }
+  const total = [...forms.values()].reduce((a,b)=>a+b,0);
+  $("status").textContent = matches.length
+    ? `وُجدت ${total} كلمة في ${matches.length} آية، بـ ${forms.size} صيغة مختلفة`
+    : "لا توجد نتائج.";
+  // أزرار الصيغ المتشابهة
+  [...forms.entries()].sort((a,b)=>b[1]-a[1]).slice(0,60).forEach(([f,c])=>{
+    const b = document.createElement("button");
+    b.className = "chip"; b.innerHTML = f+"<small>"+c+"</small>";
+    b.onclick = ()=>{
+      activeForm = activeForm===f ? null : f;
+      document.querySelectorAll(".chip").forEach(x=>x.classList.remove("on"));
+      if(activeForm) b.classList.add("on");
+      render(true);
+    };
+    $("chips").appendChild(b);
+  });
+  render(true);
+}
+
+function render(reset){
+  if(reset){ $("results").innerHTML = ""; shown = 0; }
+  const list = activeForm ? matches.filter(m=>m.idx.some(i=>m.v.norms[i]===activeForm)) : matches;
+  const slice = list.slice(shown, shown+PAGE);
+  for(const {v,idx} of slice){
+    const set = new Set(activeForm ? idx.filter(i=>v.norms[i]===activeForm) : idx);
+    const html = v.disp.map((w,i)=> set.has(i) ? "<mark>"+w+"</mark>" : w).join(" ");
+    const el = document.createElement("div");
+    el.className = "verse";
+    el.innerHTML = `<div class="txt">${html} ﴿${v.n}﴾</div><div class="ref">سورة ${v.s} — الآية ${v.n}</div>`;
+    $("results").appendChild(el);
+  }
+  shown += slice.length;
+  $("more").hidden = shown >= list.length;
+}
+
+$("go").onclick = search;
+$("q").addEventListener("keydown", e=>{ if(e.key==="Enter") search(); });
+$("q").addEventListener("input", ()=>{ clearTimeout(window._t); window._t = setTimeout(search, 350); });
+document.querySelectorAll("input[name=mode]").forEach(r=>r.onchange = search);
+$("more").onclick = ()=>render(false);
+load();
+</script>
+</body>
+</html>
