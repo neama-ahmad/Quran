@@ -1,11 +1,11 @@
 @font-face {
     font-family:"Flat";
-    src: url("../fonts/JF_Flat.ttf");
+    src: url("/fonts/JF_Flat.ttf");
 }
 
 @font-face {
   font-family:"hafs";
-  src: url("../fonts/hafs.woff2")format('woff2');
+  src: url("/fonts/hafs.woff2")format('woff2');
   font-display: swap;
 }
 
