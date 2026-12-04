@@ -1,0 +1,148 @@
+/* تصميم الهاتف لـ بيان المتشابه */
+@media (max-width: 640px) {
+  body {
+    padding: 0.9rem 0.75rem 3rem;
+    line-height: 1.65;
+  }
+
+  .top-bar {
+    margin-bottom: 0.4rem;
+  }
+
+  .theme-toggle {
+    padding: 6px 12px;
+    font-size: 12.5px;
+    gap: 6px;
+  }
+
+  header {
+    margin-bottom: 1.25rem;
+  }
+
+  .logo-wrap {
+    padding: 8px 14px;
+    border-radius: 16px;
+    width:80%;
+    height:80%
+  }
+
+  .logo-wrap img {
+    width:100%;
+    max-width: 150px;
+    border-radius: 10px;
+  }
+
+  header h1 {
+    font-size: 1.95rem;
+    margin: 0.25rem 0 0.2rem;
+  }
+
+  header p {
+    font-size: 0.85rem;
+    padding: 0 0.25rem;
+  }
+
+  .search-container {
+    padding: 1rem;
+    border-radius: 14px;
+    margin-bottom: 1.1rem;
+  }
+
+  .search-box {
+    display: flex;
+    gap: 0;
+    margin-bottom: 12px;
+  }
+
+  input[type="text"] {
+    width: 100%;
+    padding: 11px 14px;
+    font-size: 17px;
+    border-radius: 10px;
+  }
+
+  input[type="text"]::placeholder {
+    font-size: 13px;
+  }
+
+  .dropdowns-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+    padding-top: 12px;
+  }
+
+  .select-box label {
+    font-size: 12px;
+  }
+
+  .select-box select {
+    padding: 9px 11px;
+    font-size: 13.5px;
+    border-radius: 9px;
+  }
+
+  #status {
+    font-size: 13px;
+    margin-bottom: 10px;
+  }
+
+  #chips {
+    gap: 6px;
+    margin-bottom: 14px;
+  }
+
+  .chip {
+    padding: 4px 10px;
+    font-size: 14px;
+    gap: 6px;
+  }
+
+  .chip small {
+    font-size: 11px;
+    padding: 1px 6px;
+  }
+
+  .verse {
+    padding: 14px 14px;
+    border-radius: 12px;
+    margin-bottom: 11px;
+  }
+
+  .context-verse {
+    padding: 7px 10px;
+    font-size: 16.5px;
+    line-height: 1.85;
+  }
+
+  .txt {
+    font-size: 21px;
+    line-height: 1.95;
+    margin-bottom: 10px;
+  }
+
+  .verse-footer {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding-top: 8px;
+  }
+
+  .ref {
+    font-size: 15px;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .copy-btn {
+    width: 100%;
+    justify-content: center;
+    padding: 7px 12px;
+    font-size: 12px;
+  }
+
+  #more {
+    padding: 11px;
+    font-size: 14px;
+    border-radius: 10px;
+  }
+}
