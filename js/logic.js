@@ -45,7 +45,7 @@ function normImlai(t){
     .trim();
 }
 
-// تطبيع للرسم العثماني (مع حذف الألف الخنجرية لمطابقة رسم المصحف مثل: الصلوة / العلمين / الرحمن)
+// تطبيع للرسم العثماني (مع حذف الألف الخنجرية لمطابقة رسم المصحف)
 function normUthmani(t){
   return stripMarksAndPause(t)
     .replace(/\u0670/g, "")
@@ -56,6 +56,18 @@ function normUthmani(t){
     .replace(/ئ/g, "ي")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+// إرجاع صيغ الكلمة مع مراعاة حرفي العطف (و / ف) في البداية
+function getConjunctionForms(word){
+  const forms = new Set();
+  if(!word) return forms;
+  forms.add(word);
+
+  if((word.startsWith("و") || word.startsWith("ف")) && word.length - 1 >= 2){
+    forms.add(word.slice(1));
+  }
+  return forms;
 }
 
 async function load(){
@@ -72,22 +84,27 @@ async function load(){
         const disp = rawUthmani ? rawUthmani.split(/\s+/) : clean.split(/\s+/);
         const imlaiWords = clean ? clean.split(/\s+/) : [];
 
-        // بناء مصفوفة كلمات قابلة للبحث مرتبطة بموقعها الفعلي في disp (مع استبعاد رموز الوقف المستقلة)
         const tokens = [];
         let imlaiCursor = 0;
 
         disp.forEach((rawTok, dispIdx) => {
           const uNorm = normUthmani(rawTok);
-          if(!uNorm) return; // تجاهل رموز الوقف المنفصلة مثل ۖ ۗ ۛ ۩
+          if(!uNorm) return;
 
           const iNorm = imlaiWords[imlaiCursor] || normImlai(rawTok);
           imlaiCursor++;
+
+          const matchedSet = new Set([
+            ...getConjunctionForms(iNorm),
+            ...getConjunctionForms(uNorm)
+          ]);
 
           tokens.push({
             dispIdx,
             raw: rawTok,
             imlai: iNorm,
-            uthmani: uNorm
+            uthmani: uNorm,
+            forms: matchedSet
           });
         });
 
@@ -115,15 +132,21 @@ async function load(){
   }
 }
 
-// مطابقة تامة لكلمة واحدة (إما بالرسم الإملائي أو العثماني)
-function tokenMatchesExact(tok, qImlaiWord, qUthWord){
+// مطابقة كلمة واحدة مع اعتبار (و / ف) في بداية الكلمة
+function tokenMatchesWord(tok, qImlaiWord, qUthWord){
   if(!tok) return false;
-  if(qImlaiWord && (tok.imlai === qImlaiWord || tok.uthmani === qImlaiWord)) return true;
-  if(qUthWord && (tok.uthmani === qUthWord || tok.imlai === qUthWord)) return true;
+  const queryForms = new Set([
+    ...getConjunctionForms(qImlaiWord),
+    ...getConjunctionForms(qUthWord)
+  ]);
+
+  for(const qf of queryForms){
+    if(qf && tok.forms.has(qf)) return true;
+  }
   return false;
 }
 
-// مطابقة تامة ومتسلسلة لكلمة أو جملة كاملة
+// مطابقة متسلسلة لكلمة أو جملة كاملة مع دعم (و / ف) في بداية الكلمات
 function findExactMatches(v, qImlaiWords, qUthWords){
   const pLen = Math.max(qImlaiWords.length, qUthWords.length);
   if(pLen === 0 || v.tokens.length < pLen) return [];
@@ -135,7 +158,7 @@ function findExactMatches(v, qImlaiWords, qUthWords){
       const tok = v.tokens[start + k];
       const qI = qImlaiWords[k] || "";
       const qU = qUthWords[k] || "";
-      if(!tokenMatchesExact(tok, qI, qU)){
+      if(!tokenMatchesWord(tok, qI, qU)){
         allOk = false;
         break;
       }
