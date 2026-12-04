@@ -1,5 +1,4 @@
 const API = "https://api.alquran.cloud/v1/quran/";
-const SCRIPT_MODE = "both";
 let verses = [];
 let matches = [], shown = 0, activeForm = null;
 const PAGE = 30;
@@ -24,10 +23,19 @@ themeToggle.onclick = () => {
   localStorage.setItem("bayan_theme", nextDark ? "dark" : "light");
 };
 
+// إزالة الحركات وعلامات الوقف والتطويل والرموز القرآنية مع الإبقاء على جسم الحروف فقط
+function stripMarksAndPause(t){
+  return t
+    .replace(/[\u0610-\u061A\u064B-\u065F\u06D6-\u06ED\u0640\u06DF-\u06E8\u06EA-\u06ED\u06DD\u06DE\u08D3-\u08FF]/g, "")
+    .replace(/[^\u0621-\u064A\u0670\u0671\s]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+// تطبيع للرسم الإملائي (مع تحويل الألف الخنجرية إلى ألف)
 function normImlai(t){
-  return t
+  return stripMarksAndPause(t)
     .replace(/\u0670/g, "ا")
-    .replace(/[\u0610-\u061A\u064B-\u065F\u06D6-\u06ED\u0640\u06DF-\u06E8\u06EA-\u06ED]/g, "")
     .replace(/[أإآٱ]/g, "ا")
     .replace(/ى/g, "ي")
     .replace(/ة/g, "ه")
@@ -37,9 +45,10 @@ function normImlai(t){
     .trim();
 }
 
+// تطبيع للرسم العثماني (مع حذف الألف الخنجرية لمطابقة رسم المصحف مثل: الصلوة / العلمين / الرحمن)
 function normUthmani(t){
-  return t
-    .replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640\u06DF-\u06E8\u06EA-\u06ED]/g, "")
+  return stripMarksAndPause(t)
+    .replace(/\u0670/g, "")
     .replace(/[أإآٱ]/g, "ا")
     .replace(/ى/g, "ي")
     .replace(/ة/g, "ه")
@@ -47,92 +56,6 @@ function normUthmani(t){
     .replace(/ئ/g, "ي")
     .replace(/\s+/g, " ")
     .trim();
-}
-
-function getRoots(word){
-  const roots = new Set();
-  let w = normImlai(word);
-  if(!w) return roots;
-
-  const prefixes = ["وال","فال","بال","كال","لل","ال","و","ف","ب","ك","ل","س","ي","ت","ن","ا"];
-  const suffixes = ["ون","ين","ان","ات","تم","تن","نا","كم","كن","هم","هن","ها","وا","يا","ني","ه","ي","ك","ت","ا","ن"];
-
-  const candidates = new Set([w]);
-  for(const p of prefixes){
-    if(w.startsWith(p) && w.length - p.length >= 2){
-      candidates.add(w.slice(p.length));
-    }
-  }
-
-  const expanded = new Set(candidates);
-  for(const c of candidates){
-    for(const s of suffixes){
-      if(c.endsWith(s) && c.length - s.length >= 2){
-        expanded.add(c.slice(0, -s.length));
-      }
-    }
-  }
-
-  for(let stem of expanded){
-    if(stem.length === 3){
-      roots.add(stem);
-      if(stem[1] === "ا"){
-        roots.add(stem[0] + "و" + stem[2]);
-        roots.add(stem[0] + "ي" + stem[2]);
-      }
-      if(stem[2] === "ا" || stem[2] === "ي"){
-        roots.add(stem[0] + stem[1] + "و");
-        roots.add(stem[0] + stem[1] + "ي");
-      }
-    }
-
-    if(stem.length === 2){
-      roots.add(stem[0] + "و" + stem[1]);
-      roots.add(stem[0] + "ي" + stem[1]);
-      roots.add(stem[0] + stem[1] + stem[1]);
-      roots.add("و" + stem);
-      roots.add(stem + "و");
-      roots.add(stem + "ي");
-    }
-
-    if(stem.length >= 4){
-      if(stem.length === 4 && stem[1] === "ا"){
-        roots.add(stem[0] + stem[2] + stem[3]);
-        roots.add(stem[0] + "و" + stem[3]);
-        roots.add(stem[0] + "ي" + stem[3]);
-      }
-      if(stem.length === 5 && stem.startsWith("م") && stem[3] === "و"){
-        roots.add(stem[1] + stem[2] + stem[4]);
-      }
-      if(stem.length === 4 && stem.startsWith("م")){
-        roots.add(stem.slice(1));
-      }
-      if(stem.length === 4 && stem[2] === "ي"){
-        roots.add(stem[0] + stem[1] + stem[3]);
-      }
-      if(stem.length === 5 && stem.startsWith("ا") && stem[2] === "ت"){
-        roots.add(stem[1] + stem[3] + stem[4]);
-      }
-      if(stem.length === 6 && stem.startsWith("است")){
-        roots.add(stem.slice(3));
-      }
-      if(stem.length === 5 && stem.startsWith("ت") && stem[2] === "ا"){
-        roots.add(stem[1] + stem[3] + stem[4]);
-      }
-      if(stem.length === 4 && stem.startsWith("ا")){
-        roots.add(stem.slice(1));
-      }
-    }
-  }
-
-  return roots;
-}
-
-function hasSharedRoot(rootsA, rootsB){
-  for(const r of rootsA){
-    if(rootsB.has(r)) return true;
-  }
-  return false;
 }
 
 async function load(){
@@ -147,12 +70,26 @@ async function load(){
         const clean = normImlai(a.text);
         const rawUthmani = (d.data.surahs[i].ayahs[j].text || "").trim();
         const disp = rawUthmani ? rawUthmani.split(/\s+/) : clean.split(/\s+/);
-        const words = clean.split(/\s+/);
+        const imlaiWords = clean ? clean.split(/\s+/) : [];
 
-        // مواءمة الفهرسة مع كلمات النص العثماني المعروض
-        const baseWords = disp.length === words.length ? disp : words;
-        const imlaiNorms = words.map(w => normImlai(w));
-        const uthmaniNorms = disp.map(w => normUthmani(w));
+        // بناء مصفوفة كلمات قابلة للبحث مرتبطة بموقعها الفعلي في disp (مع استبعاد رموز الوقف المستقلة)
+        const tokens = [];
+        let imlaiCursor = 0;
+
+        disp.forEach((rawTok, dispIdx) => {
+          const uNorm = normUthmani(rawTok);
+          if(!uNorm) return; // تجاهل رموز الوقف المنفصلة مثل ۖ ۗ ۛ ۩
+
+          const iNorm = imlaiWords[imlaiCursor] || normImlai(rawTok);
+          imlaiCursor++;
+
+          tokens.push({
+            dispIdx,
+            raw: rawTok,
+            imlai: iNorm,
+            uthmani: uNorm
+          });
+        });
 
         const prevAyah = j > 0 ? d.data.surahs[i].ayahs[j - 1] : null;
         const nextAyah = j < totalAyahs - 1 ? d.data.surahs[i].ayahs[j + 1] : null;
@@ -166,105 +103,52 @@ async function load(){
           isLast: j === totalAyahs - 1,
           prev: prevAyah ? { n: prevAyah.numberInSurah, text: prevAyah.text } : null,
           next: nextAyah ? { n: nextAyah.numberInSurah, text: nextAyah.text } : null,
-          clean,
-          words,
-          dispWords: baseWords,
-          imlaiNorms,
-          uthmaniNorms,
-          imlaiRoots: imlaiNorms.map(w => getRoots(w)),
-          uthmaniRoots: uthmaniNorms.map(w => getRoots(w)),
-          disp
+          disp,
+          tokens
         });
       });
     });
-    $("status").textContent = "تم تحميل " + verses.length + " آية. اكتب كلمة أو جملة للبحث.";
-    if($("q").value) search();
+    $("status").textContent = "تم تحميل " + verses.length + " آية. اكتب كلمة أو جملة للبحث المطابق.";
+    if($("q").value.trim()) search();
   }catch(e){
     $("status").textContent = "تعذر تحميل البيانات، تأكد من اتصالك بالإنترنت ثم أعد تحميل الصفحة.";
   }
 }
 
-function getWordVariants(v, idx){
-  const list = [];
-  if(v.imlaiNorms[idx] !== undefined){
-    list.push({ norm: v.imlaiNorms[idx], roots: v.imlaiRoots[idx] });
-  }
-  if(v.uthmaniNorms[idx] !== undefined){
-    list.push({ norm: v.uthmaniNorms[idx], roots: v.uthmaniRoots[idx] });
-  }
-  return list;
-}
-
-function isWordMatch(v, idx, qVariants, mode){
-  const wVariants = getWordVariants(v, idx);
-  for(const wv of wVariants){
-    for(const qv of qVariants){
-      if(mode === "exact"){
-        if(wv.norm === qv.norm) return true;
-      } else {
-        if(wv.norm === qv.norm) return true;
-        if(hasSharedRoot(wv.roots, qv.roots)) return true;
-        if(qv.norm.length >= 3 && wv.norm.includes(qv.norm)) return true;
-      }
-    }
-  }
+// مطابقة تامة لكلمة واحدة (إما بالرسم الإملائي أو العثماني)
+function tokenMatchesExact(tok, qImlaiWord, qUthWord){
+  if(!tok) return false;
+  if(qImlaiWord && (tok.imlai === qImlaiWord || tok.uthmani === qImlaiWord)) return true;
+  if(qUthWord && (tok.uthmani === qUthWord || tok.imlai === qUthWord)) return true;
   return false;
 }
 
-function findPhraseIndices(v, rawQ, exactPhrase){
-  const qImlaiWords = normImlai(rawQ).split(" ").filter(Boolean);
-  const qUthWords = normUthmani(rawQ).split(" ").filter(Boolean);
+// مطابقة تامة ومتسلسلة لكلمة أو جملة كاملة
+function findExactMatches(v, qImlaiWords, qUthWords){
   const pLen = Math.max(qImlaiWords.length, qUthWords.length);
-  if(pLen < 2) return [];
+  if(pLen === 0 || v.tokens.length < pLen) return [];
 
-  const qStepVariants = [];
-  for(let k = 0; k < pLen; k++){
-    const stepVars = [];
-    if(qImlaiWords[k]){
-      stepVars.push({ norm: qImlaiWords[k], roots: getRoots(qImlaiWords[k]) });
-    }
-    if(qUthWords[k]){
-      stepVars.push({ norm: qUthWords[k], roots: getRoots(qUthWords[k]) });
-    }
-    qStepVariants.push(stepVars);
-  }
-
-  const totalTokens = Math.max(v.words.length, v.disp.length);
-  const matchedIdx = [];
-  for(let start = 0; start <= totalTokens - pLen; start++){
-    let ok = true;
+  const spans = [];
+  for(let start = 0; start <= v.tokens.length - pLen; start++){
+    let allOk = true;
     for(let k = 0; k < pLen; k++){
-      const wVariants = getWordVariants(v, start + k);
-      const qVars = qStepVariants[k];
-      let wordOk = false;
-
-      for(const wv of wVariants){
-        for(const qv of qVars){
-          if(exactPhrase){
-            if(wv.norm === qv.norm) { wordOk = true; break; }
-          } else {
-            if(wv.norm === qv.norm || hasSharedRoot(wv.roots, qv.roots) || (qv.norm.length >= 3 && wv.norm.includes(qv.norm))){
-              wordOk = true;
-              break;
-            }
-          }
-        }
-        if(wordOk) break;
+      const tok = v.tokens[start + k];
+      const qI = qImlaiWords[k] || "";
+      const qU = qUthWords[k] || "";
+      if(!tokenMatchesExact(tok, qI, qU)){
+        allOk = false;
+        break;
       }
-
-      if(!wordOk){ ok = false; break; }
     }
-    if(ok){
-      for(let k = 0; k < pLen; k++){
-        matchedIdx.push(start + k);
-      }
+    if(allOk){
+      const spanTokens = v.tokens.slice(start, start + pLen);
+      spans.push({
+        dispIndices: spanTokens.map(t => t.dispIdx),
+        label: spanTokens.map(t => t.raw).join(" ")
+      });
     }
   }
-  return matchedIdx;
-}
-
-function getDisplayForm(v, idx){
-  return v.disp[idx] || v.uthmaniNorms[idx] || v.imlaiNorms[idx];
+  return spans;
 }
 
 function search(){
@@ -277,7 +161,7 @@ function search(){
   $("more").hidden = true;
 
   if(!qImlai && !qUth){
-    $("status").textContent = "اكتب كلمة أو جملة للبحث.";
+    $("status").textContent = "اكتب كلمة أو جملة للبحث المطابق.";
     return;
   }
   if(!verses.length){
@@ -285,21 +169,10 @@ function search(){
     return;
   }
 
-  const mode = $("modeSelect").value;
   const scope = $("scopeSelect").value;
-  const hasSpace = qImlai.includes(" ") || qUth.includes(" ");
-  const isPhraseSearch = (mode === "phrase") || (mode === "phrase_exact") || (mode === "auto" && hasSpace);
-  const isExactPhrase = (mode === "phrase_exact");
-
-  if((mode === "phrase" || mode === "phrase_exact") && !hasSpace){
-    $("status").textContent = "أدخل جملة (كلمتين أو أكثر) لعرض نتائج الجمل فقط.";
-    return;
-  }
-
-  const qVariants = [
-    { norm: qImlai, roots: getRoots(qImlai) },
-    { norm: qUth, roots: getRoots(qUth) }
-  ];
+  const qImlaiWords = qImlai ? qImlai.split(/\s+/).filter(Boolean) : [];
+  const qUthWords = qUth ? qUth.split(/\s+/).filter(Boolean) : [];
+  const isPhrase = Math.max(qImlaiWords.length, qUthWords.length) >= 2;
 
   const forms = new Map();
   matches = [];
@@ -308,75 +181,54 @@ function search(){
     if(scope === "start" && !v.isFirst) continue;
     if(scope === "end" && !v.isLast) continue;
 
-    let idx = [];
-    if(isPhraseSearch){
-      idx = findPhraseIndices(v, raw, isExactPhrase);
-      if(idx.length){
-        const pLen = Math.max(qImlai.split(" ").filter(Boolean).length, qUth.split(" ").filter(Boolean).length);
-        for(let i = 0; i <= idx.length - pLen; i += pLen){
-          const span = idx.slice(i, i + pLen);
-          const phraseForm = span.map(pos => getDisplayForm(v, pos)).filter(Boolean).join(" ");
-          if(phraseForm) forms.set(phraseForm, (forms.get(phraseForm) || 0) + 1);
-        }
-        matches.push({ v, idx, isPhrase: true, scriptMode: SCRIPT_MODE });
+    const spans = findExactMatches(v, qImlaiWords, qUthWords);
+    if(spans.length){
+      for(const sp of spans){
+        forms.set(sp.label, (forms.get(sp.label) || 0) + 1);
       }
-    } else {
-      const len = Math.max(v.words.length, v.disp.length);
-      for(let i = 0; i < len; i++){
-        if(isWordMatch(v, i, qVariants, mode)){
-          idx.push(i);
-          const formLabel = getDisplayForm(v, i);
-          if(formLabel) forms.set(formLabel, (forms.get(formLabel) || 0) + 1);
-        }
-      }
-      if(idx.length) matches.push({ v, idx, isPhrase: false, scriptMode: SCRIPT_MODE });
+      matches.push({ v, spans });
     }
   }
 
   const scopeLabel = scope === "start" ? " (في بداية السور)" : scope === "end" ? " (في نهاية السور)" : "";
-  const allRoots = new Set();
-  qVariants.forEach(qv => qv.roots.forEach(r => allRoots.add(r)));
-  const rootInfo = (!isPhraseSearch && mode !== "exact" && allRoots.size)
-    ? ` — الجذر المستخرج: (${[...allRoots].slice(0, 3).join(" / ")})`
-    : "";
   const total = [...forms.values()].reduce((a, b) => a + b, 0);
 
   $("status").textContent = matches.length
-    ? (isPhraseSearch
-        ? `وُجدت ${total} جملة في ${matches.length} آية${scopeLabel}، بـ ${forms.size} صيغة مختلفة`
-        : `وُجدت ${total} كلمة في ${matches.length} آية${scopeLabel}، بـ ${forms.size} صيغة مختلفة${rootInfo}`)
+    ? (isPhrase
+        ? `وُجدت ${total} جملة مطابقة في ${matches.length} آية${scopeLabel}`
+        : `وُجدت ${total} كلمة مطابقة في ${matches.length} آية${scopeLabel}`)
     : `لا توجد نتائج مطابقة${scopeLabel}.`;
 
-  [...forms.entries()].sort((a, b) => b[1] - a[1]).slice(0, 60).forEach(([f, c]) => {
-    const b = document.createElement("button");
-    b.className = "chip";
-    b.innerHTML = f + "<small>" + c + "</small>";
-    b.onclick = () => {
-      activeForm = activeForm === f ? null : f;
-      document.querySelectorAll(".chip").forEach(x => x.classList.remove("on"));
-      if(activeForm) b.classList.add("on");
-      render(true);
-    };
-    $("chips").appendChild(b);
-  });
+  if(forms.size > 1){
+    [...forms.entries()].sort((a, b) => b[1] - a[1]).slice(0, 60).forEach(([f, c]) => {
+      const b = document.createElement("button");
+      b.className = "chip";
+      b.innerHTML = f + "<small>" + c + "</small>";
+      b.onclick = () => {
+        activeForm = activeForm === f ? null : f;
+        document.querySelectorAll(".chip").forEach(x => x.classList.remove("on"));
+        if(activeForm) b.classList.add("on");
+        render(true);
+      };
+      $("chips").appendChild(b);
+    });
+  }
 
   render(true);
 }
 
-function getActiveIndicesForVerse(m){
-  if(!activeForm) return m.idx;
-  if(!m.isPhrase){
-    return m.idx.filter(i => getDisplayForm(m.v, i) === activeForm);
-  }
-  const targetLen = activeForm.split(" ").length;
-  const result = [];
-  for(let i = 0; i <= m.idx.length - targetLen; i += targetLen){
-    const span = m.idx.slice(i, i + targetLen);
-    if(span.map(pos => getDisplayForm(m.v, pos)).join(" ") === activeForm){
-      result.push(...span);
+function getActiveDispIndices(m){
+  const relevantSpans = activeForm
+    ? m.spans.filter(sp => sp.label === activeForm)
+    : m.spans;
+
+  const indices = new Set();
+  for(const sp of relevantSpans){
+    for(const idx of sp.dispIndices){
+      indices.add(idx);
     }
   }
-  return result;
+  return indices;
 }
 
 async function copyUthmaniVerse(v, showPrev, showNext, btn){
@@ -425,7 +277,7 @@ async function copyUthmaniVerse(v, showPrev, showNext, btn){
 function render(reset){
   if(reset){ $("results").innerHTML = ""; shown = 0; }
   const list = activeForm
-    ? matches.filter(m => getActiveIndicesForVerse(m).length > 0)
+    ? matches.filter(m => m.spans.some(sp => sp.label === activeForm))
     : matches;
   const slice = list.slice(shown, shown + PAGE);
   const contextVal = $("contextSelect").value;
@@ -434,8 +286,7 @@ function render(reset){
 
   for(const m of slice){
     const { v } = m;
-    const activeIdx = getActiveIndicesForVerse(m);
-    const set = new Set(activeIdx);
+    const set = getActiveDispIndices(m);
     const html = v.disp.map((w, i) => set.has(i) ? "<mark>" + w + "</mark>" : w).join(" ");
     const posBadge = v.isFirst
       ? `<span class="badge badge-start">بداية السورة</span>`
@@ -465,10 +316,10 @@ function render(reset){
   $("more").hidden = shown >= list.length;
 }
 
-$("go").onclick = search;
-$("q").addEventListener("keydown", e => { if(e.key === "Enter") search(); });
-$("q").addEventListener("input", () => { clearTimeout(window._t); window._t = setTimeout(search, 350); });
-$("modeSelect").onchange = search;
+$("q").addEventListener("input", () => {
+  clearTimeout(window._t);
+  window._t = setTimeout(search, 200);
+});
 $("scopeSelect").onchange = search;
 $("contextSelect").onchange = () => render(true);
 $("more").onclick = () => render(false);
