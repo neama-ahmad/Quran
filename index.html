@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
  
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/mobile-style.css">
 
 </head>
 <body>
@@ -32,23 +33,12 @@
   <div class="search-container">
     <div class="search-box">
       <input type="text" id="q" placeholder="اكتب كلمة أو جملة مثل: الحمد لله، الصلوة، الصلاة، قل...">
-      <button id="go">بحث</button>
     </div>
 
     <div class="dropdowns-grid">
+  
       <div class="select-box">
-        <label for="modeSelect">نوع البحث</label>
-        <select id="modeSelect">
-          <option value="auto" selected>تلقائي (كلمة أو جملة)</option>
-          <option value="phrase">جمل فقط (شامل)</option>
-          <option value="phrase_exact">جمل (تطابق تام)</option>
-          <option value="partial">كلمات (بالمشتقات والجذور)</option>
-          <option value="exact">كلمات (تطابق تام)</option>
-        </select>
-      </div>
-
-      <div class="select-box">
-        <label for="scopeSelect">مكان البحث</label>
+        <label for="scopeSelect">موقع البحث</label>
         <select id="scopeSelect">
           <option value="all" selected>بحث عام (كل الآيات)</option>
           <option value="start">بداية السورة</option>
