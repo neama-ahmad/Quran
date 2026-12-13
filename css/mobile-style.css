@@ -62,7 +62,7 @@
   }
 
   input[type="text"]::placeholder {
-    font-size: 15px;
+    font-size: 14px;
   }
 
   .dropdowns-grid {
@@ -72,17 +72,17 @@
   }
 
   .select-box label {
-    font-size: 16px;
+    font-size: 15px;
   }
 
   .select-box select {
     padding: 9px 11px;
-    font-size: 16px;
+    font-size: 15px;
     border-radius: 9px;
   }
 
   #status {
-    font-size: 16px;
+    font-size: 15px;
     margin-bottom: 10px;
   }
 
